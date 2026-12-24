@@ -380,6 +380,10 @@ priv fn verify_op_types(m: compiler.BirModule, f: compiler.BirFunction, inst: co
                     let ok = tn is compiler.BirTypeNode.Simd { lane, .. } && compiler.is_float(lane)
                     req_rule(ok && dst is Option.Some { value: d } && regs[d.to_u64()] == ty && args.len() == 3 && regs[args[0].to_u64()] == ty && regs[args[1].to_u64()] == ty && regs[args[2].to_u64()] == ty && place is Option.None, compiler.VerifyRule.BinaryResult)?
                 }
+                compiler.LaneOpKind.Sqrt | compiler.LaneOpKind.Abs => {
+                    let ok = tn is compiler.BirTypeNode.Simd { lane, .. } && compiler.is_float(lane)
+                    req_rule(ok && dst is Option.Some { value: d } && regs[d.to_u64()] == ty && args.len() == 1 && regs[args[0].to_u64()] == ty && place is Option.None, compiler.VerifyRule.UnaryResult)?
+                }
                 compiler.LaneOpKind.SatAdd | compiler.LaneOpKind.SatSub => {
                     let ok = tn is compiler.BirTypeNode.Simd { lane, .. } && compiler.is_int(lane)
                     req_rule(ok && dst is Option.Some { value: d } && regs[d.to_u64()] == ty && args.len() == 2 && regs[args[0].to_u64()] == ty && regs[args[1].to_u64()] == ty && place is Option.None, compiler.VerifyRule.BinaryResult)?

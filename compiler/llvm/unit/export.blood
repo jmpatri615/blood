@@ -352,7 +352,7 @@ priv fn export_op_is_trap_free(op: BirOp) -> bool {
             match kind {
                 LaneOpKind.Load | LaneOpKind.LoadSlice | LaneOpKind.Store
                 | LaneOpKind.StoreSlice | LaneOpKind.Alignr => bounds_trap_free(bounds, BoundsPolicy.Checked)
-                LaneOpKind.Movemask | LaneOpKind.Select | LaneOpKind.Swizzle | LaneOpKind.Fma
+                LaneOpKind.Movemask | LaneOpKind.Select | LaneOpKind.Swizzle | LaneOpKind.Fma | LaneOpKind.Sqrt | LaneOpKind.Abs
                 | LaneOpKind.SatAdd | LaneOpKind.SatSub | LaneOpKind.ReduceAdd | LaneOpKind.PopCount
                 | LaneOpKind.UDot | LaneOpKind.SDot | LaneOpKind.Madd | LaneOpKind.WidenU8
                 | LaneOpKind.WidenI8 | LaneOpKind.UsDot | LaneOpKind.Compress | LaneOpKind.FromBitmask | LaneOpKind.Bitcast => true

@@ -323,7 +323,7 @@ pub enum LayoutQuery { Size, Align, FieldOffset { @compiler.BirIds(role: "plain"
 @derive(Eq, bind.Pack, Copy)
 pub enum LaneOpKind {
     Load, LoadSlice, Store, Movemask, Select, Swizzle, Alignr, Fma, SatAdd, SatSub, ReduceAdd, PopCount, StoreSlice,
-    UDot, SDot, Madd, WidenU8, WidenI8, UsDot, Compress, FromBitmask, Bitcast,
+    UDot, SDot, Madd, WidenU8, WidenI8, UsDot, Compress, FromBitmask, Bitcast, Sqrt, Abs,
 }
 
 /// Whether this lane kind writes through a place, stated once so the verifier and the emitter
@@ -333,7 +333,7 @@ pub fn LaneOpKind.stores_place(k: LaneOpKind) -> bool {
     match k {
         LaneOpKind.Store | LaneOpKind.StoreSlice => true,
         LaneOpKind.Load | LaneOpKind.LoadSlice | LaneOpKind.Movemask | LaneOpKind.Select | LaneOpKind.Swizzle
-        | LaneOpKind.Alignr | LaneOpKind.Fma | LaneOpKind.SatAdd | LaneOpKind.SatSub | LaneOpKind.ReduceAdd
+        | LaneOpKind.Alignr | LaneOpKind.Fma | LaneOpKind.Sqrt | LaneOpKind.Abs | LaneOpKind.SatAdd | LaneOpKind.SatSub | LaneOpKind.ReduceAdd
         | LaneOpKind.PopCount | LaneOpKind.UDot | LaneOpKind.SDot | LaneOpKind.Madd | LaneOpKind.WidenU8
         | LaneOpKind.WidenI8 | LaneOpKind.UsDot | LaneOpKind.Compress | LaneOpKind.FromBitmask | LaneOpKind.Bitcast => false
     }
@@ -343,7 +343,7 @@ pub fn LaneOpKind.stores_place(k: LaneOpKind) -> bool {
 @inline
 priv fn lane_op_arity(kind: LaneOpKind) -> u64 {
     match kind {
-        .Movemask | .ReduceAdd | .PopCount | .WidenU8 | .WidenI8 | .FromBitmask | .Bitcast => 1
+        .Movemask | .ReduceAdd | .PopCount | .WidenU8 | .WidenI8 | .FromBitmask | .Bitcast | .Sqrt | .Abs => 1
         .Load | .LoadSlice | .Store | .StoreSlice | .Swizzle | .SatAdd | .SatSub | .Madd
         | .Compress => 2
         .Select | .Alignr | .Fma | .UDot | .SDot | .UsDot => 3

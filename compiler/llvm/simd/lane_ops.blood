@@ -300,6 +300,33 @@ priv fn emit_lane_fma(mut out: str, mut fe: FnEmitter, ctx: LaneOpCtx, dst: Opti
     bind_lane_vec(mut out, fe, d, ctx.vt, res, ctx.al)
 }
 
+priv fn emit_lane_sqrt(mut out: str, mut fe: FnEmitter, ctx: LaneOpCtx, dst: Option<u32>, args: Vec<u32>) fails { BodyGap } {
+    let Option.Some(d) = dst else { fail BodyGap { reason: "lane sqrt missing dst" } }
+    let n = fresh_tmp(mut fe)
+    let av = load_lane_value(mut out, mut fe, ctx.c.f, args[0], ctx.vt, ctx.al)
+    if (ctx.c.target is LlvmTarget.Wasm32Unknown || ctx.c.target is LlvmTarget.Wasm32Wasi) && ctx.parts.scalar is BirScalar.F16 {
+        let vtf = lane_ty_text("<", ">", "float", ctx.parts.width)
+        emit_ir3(mut out, fe, "  %lsqrt_f_~n = fpext ~0 ~1 to ~2\n", n, ctx.vt, av, vtf)
+        emit_ir2(mut out, fe, "  %lsqrt_r_~n = call ~0 @llvm.sqrt.v~1f32(~0 %lsqrt_f_~n)\n", n, vtf, "${ctx.w}")
+        emit_ir2(mut out, fe, "  %lsqrt_~n = fptrunc ~0 %lsqrt_r_~n to ~1\n", n, vtf, ctx.vt)
+    } else {
+        let suf = "v${ctx.w}${scalar_spelling(ctx.parts.scalar)}"
+        emit_ir3(mut out, fe, "  %lsqrt_~n = call ~0 @llvm.sqrt.~1(~0 ~2)\n", n, ctx.vt, suf, av)
+    }
+    let res = if fe.monotonic_contracts && ctx.parts.float { emit_canon_nan_vec(mut out, mut fe, ctx.parts.scalar, ctx.parts.width, "%lsqrt_$n") } else { "%lsqrt_$n" }
+    bind_lane_vec(mut out, fe, d, ctx.vt, res, ctx.al)
+}
+
+priv fn emit_lane_abs(mut out: str, mut fe: FnEmitter, ctx: LaneOpCtx, dst: Option<u32>, args: Vec<u32>) fails { BodyGap } {
+    let Option.Some(d) = dst else { fail BodyGap { reason: "lane abs missing dst" } }
+    let n = fresh_tmp(mut fe)
+    let av = load_lane_value(mut out, mut fe, ctx.c.f, args[0], ctx.vt, ctx.al)
+    let suf = "v${ctx.w}${scalar_spelling(ctx.parts.scalar)}"
+    emit_ir3(mut out, fe, "  %labs_~n = call ~0 @llvm.fabs.~1(~0 ~2)\n", n, ctx.vt, suf, av)
+    let res = if fe.monotonic_contracts && ctx.parts.float { emit_canon_nan_vec(mut out, mut fe, ctx.parts.scalar, ctx.parts.width, "%labs_$n") } else { "%labs_$n" }
+    bind_lane_vec(mut out, fe, d, ctx.vt, res, ctx.al)
+}
+
 priv fn emit_lane_sat(mut out: str, mut fe: FnEmitter, ctx: LaneOpCtx, kind: LaneOpKind, dst: Option<u32>, args: Vec<u32>) fails { BodyGap } {
     let Option.Some(d) = dst else { fail BodyGap { reason: "lane sat missing dst" } }
     let n = fresh_tmp(mut fe)
@@ -886,6 +913,8 @@ pub fn emit_lane_op(mut out: str, mut fe: FnEmitter, c: FnCtx, m: BirModule, mut
         }
         LaneOpKind.Alignr => emit_lane_alignr(mut out, mut fe, ctx, dst, args)?
         LaneOpKind.Fma => emit_lane_fma(mut out, mut fe, ctx, dst, args)?
+        LaneOpKind.Sqrt => emit_lane_sqrt(mut out, mut fe, ctx, dst, args)?
+        LaneOpKind.Abs => emit_lane_abs(mut out, mut fe, ctx, dst, args)?
         LaneOpKind.SatAdd | LaneOpKind.SatSub => emit_lane_sat(mut out, mut fe, ctx, kind, dst, args)?
         LaneOpKind.ReduceAdd => emit_lane_reduce_add(mut out, mut fe, ctx, dst, args)?
         LaneOpKind.PopCount => emit_lane_popcount(mut out, mut fe, ctx, dst, args)?
@@ -923,6 +952,20 @@ priv fn push_lane_op_decls(m: BirModule, target: LlvmTarget, isa: SimdIsa, dotpr
         } else {
             let suf = "v${w}${scalar_spelling(parts.scalar)}"
             set.push(c_decl("llvm.fma.$suf", "declare $vt @llvm.fma.$suf($vt, $vt, $vt) nounwind readnone"))
+        }
+        LaneOpKind.Sqrt => {
+            if isa is SimdIsa.WasmSimd128 && parts.scalar is BirScalar.F16 {
+                let vtf = lane_ty_text("<", ">", "float", parts.width)
+                let suf = "v${w}f32"
+                set.push(c_decl("llvm.sqrt.$suf", "declare $vtf @llvm.sqrt.$suf($vtf) nounwind readnone"))
+            } else {
+                let suf = "v${w}${scalar_spelling(parts.scalar)}"
+                set.push(c_decl("llvm.sqrt.$suf", "declare $vt @llvm.sqrt.$suf($vt) nounwind readnone"))
+            }
+        }
+        LaneOpKind.Abs => {
+            let suf = "v${w}${scalar_spelling(parts.scalar)}"
+            set.push(c_decl("llvm.fabs.$suf", "declare $vt @llvm.fabs.$suf($vt) nounwind readnone"))
         }
         LaneOpKind.SatAdd | LaneOpKind.SatSub => {
             let sp = if is_signed_int(parts.scalar) { "s" } else { "u" }

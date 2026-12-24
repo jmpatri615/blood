@@ -659,7 +659,7 @@ pub fn op_memory_class(m: BirModule, mut memo: EmitMemo, f: BirFunction, abi: Fn
             LaneOpKind.Store | LaneOpKind.StoreSlice => FnMemory.Impure
             LaneOpKind.Load | LaneOpKind.LoadSlice => if bounds_trap_free(b, bounds) { FnMemory.Reads } else { FnMemory.Impure }
             LaneOpKind.Alignr => if bounds_trap_free(b, bounds) { FnMemory.None } else { FnMemory.Impure }
-            LaneOpKind.Movemask | LaneOpKind.Select | LaneOpKind.Swizzle | LaneOpKind.Fma
+            LaneOpKind.Movemask | LaneOpKind.Select | LaneOpKind.Swizzle | LaneOpKind.Fma | LaneOpKind.Sqrt | LaneOpKind.Abs
             | LaneOpKind.SatAdd | LaneOpKind.SatSub | LaneOpKind.ReduceAdd | LaneOpKind.PopCount
             | LaneOpKind.UDot | LaneOpKind.SDot | LaneOpKind.Madd | LaneOpKind.WidenU8
             | LaneOpKind.WidenI8 | LaneOpKind.UsDot | LaneOpKind.Compress | LaneOpKind.FromBitmask | LaneOpKind.Bitcast => FnMemory.None

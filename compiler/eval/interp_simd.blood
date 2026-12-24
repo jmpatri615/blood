@@ -420,6 +420,39 @@ priv fn eval_lane_op(m: compiler.BirModule, dst: Option<u32>, ty: u32, kind: com
             }
             eval_put(mut f, di, move heap_own(mut h, move Cell.Record { fields: out }, mut clk, f)?)
         }
+        compiler.LaneOpKind.Sqrt | compiler.LaneOpKind.Abs => {
+            let Option.Some(d) = dst else { fail Gap { what: "lane float unary missing dst" } }
+            let di = eval_at(f, d)?
+            let LaneShape.Scalar { scalar, width } = lane_shape(m, ty)? else { fail Gap { what: "float unary expects float vector" } }
+            if !compiler.is_float(scalar) { fail Gap { what: "lane float unary requires float scalar" } }
+            let ar = lane_arg(args, 0, "lane float unary")?
+            let av = eval_reg(f, ar)?
+            lane_reserve_check(clk, f, width)?
+            let af = lane_fields(av, width, h)?
+            let is_sqrt = kind is compiler.LaneOpKind.Sqrt
+            let out: Vec<Val> = Vec.with_capacity(width)
+            for i in 0..width {
+                let raw = eval_bits(af[i])?
+                let bits: u64 = match scalar {
+                    compiler.BirScalar.F16 => if is_sqrt {
+                        scalar_f16_result(compiler.f16_value(raw).to_f32().sqrt().to_f64())
+                    } else {
+                        raw & 0x7fffu64
+                    }
+                    compiler.BirScalar.F32 => {
+                        let a = std.f32.from_bits(raw.to_u32())
+                        scalar_f32_result(if is_sqrt { a.sqrt() } else { a.abs() })
+                    }
+                    compiler.BirScalar.F64 => {
+                        let a = std.f64.from_bits(raw)
+                        scalar_f64_result(if is_sqrt { a.sqrt() } else { a.abs() })
+                    }
+                    _ => fail Gap { what: "lane float unary requires float scalar" },
+                }
+                out.push(Val.Bits { bits })
+            }
+            eval_put(mut f, di, move heap_own(mut h, move Cell.Record { fields: out }, mut clk, f)?)
+        }
         compiler.LaneOpKind.SatAdd | compiler.LaneOpKind.SatSub => {
             let Option.Some(d) = dst else { fail Gap { what: "lane sat missing dst" } }
             let di = eval_at(f, d)?

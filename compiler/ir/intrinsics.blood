@@ -286,6 +286,8 @@ pub enum IntrinsicId {
     /// `linear_not_consumed` when the substituted buffer type is still linear. Appended after
     /// `SimdBitcast` so existing `IntrinsicId` wire ordinals stay unchanged.
     BufDropFromDiscard,
+    SimdSqrt,
+    SimdAbs,
 }
 
 pub struct Row {
@@ -486,6 +488,8 @@ priv const ROW_SIMD_SELECT: Row = Row { id: IntrinsicId.SimdSelect, total: true,
 priv const ROW_SIMD_SWIZZLE: Row = Row { id: IntrinsicId.SimdSwizzle, total: true, deterministic: true, result: Slot.Absent, args: [Slot.AnyView, Slot.AnyView], types: [Want.Simd, Want.Simd], ret: Want.Simd }
 priv const ROW_SIMD_ALIGNR: Row = Row { id: IntrinsicId.SimdAlignr, total: false, deterministic: true, result: Slot.Absent, args: [Slot.AnyView, Slot.AnyView, Slot.AnyView], types: [Want.Simd, Want.Simd, Want.Word { bits: 32 }], ret: Want.Simd }
 priv const ROW_SIMD_FMA: Row = Row { id: IntrinsicId.SimdFma, total: true, deterministic: true, result: Slot.Absent, args: [Slot.AnyView, Slot.AnyView, Slot.AnyView], types: [Want.Simd, Want.Simd, Want.Simd], ret: Want.Simd }
+priv const ROW_SIMD_SQRT: Row = Row { id: IntrinsicId.SimdSqrt, total: true, deterministic: true, result: Slot.Absent, args: [Slot.AnyView], types: [Want.Simd], ret: Want.Simd }
+priv const ROW_SIMD_ABS: Row = Row { id: IntrinsicId.SimdAbs, total: true, deterministic: true, result: Slot.Absent, args: [Slot.AnyView], types: [Want.Simd], ret: Want.Simd }
 priv const ROW_SIMD_SAT_ADD: Row = Row { id: IntrinsicId.SimdSatAdd, total: true, deterministic: true, result: Slot.Absent, args: [Slot.AnyView, Slot.AnyView], types: [Want.Simd, Want.Simd], ret: Want.Simd }
 priv const ROW_SIMD_SAT_SUB: Row = Row { id: IntrinsicId.SimdSatSub, total: true, deterministic: true, result: Slot.Absent, args: [Slot.AnyView, Slot.AnyView], types: [Want.Simd, Want.Simd], ret: Want.Simd }
 priv const ROW_SIMD_REDUCE_ADD: Row = Row { id: IntrinsicId.SimdReduceAdd, total: true, deterministic: true, result: Slot.Absent, args: [Slot.AnyView], types: [Want.Simd], ret: Want.Elem }
@@ -576,7 +580,7 @@ priv const ROW_SIMD_FROM_BITMASK: Row = Row { id: .SimdFromBitmask, total: true,
 priv const ROW_SIMD_BITCAST: Row = Row { id: .SimdBitcast, total: true, deterministic: true, result: .Absent, args: [.AnyView], types: [.SimdAny], ret: .SimdAny }
 priv const ROW_BUF_DROP_FROM_DISCARD: Row = Row { id: .BufDropFromDiscard, ..ROW_BUF_DROP_FROM }
 
-pub const ROWS: [Row; 182] = [
+pub const ROWS: [Row; 184] = [
     ROW_SIZE_OF, ROW_ALIGN_OF, ROW_ATOMIC_ADDR, ROW_ATOMIC_COMPARE_EXCHANGE, ROW_ATOMIC_COMPARE_EXCHANGE_AT, ROW_ATOMIC_FENCE,
     ROW_ATOMIC_FETCH_ADD, ROW_ATOMIC_FETCH_ADD_AT, ROW_ATOMIC_FETCH_AND, ROW_ATOMIC_FETCH_AND_AT, ROW_ATOMIC_FETCH_OR, ROW_ATOMIC_FETCH_OR_AT,
     ROW_ATOMIC_FETCH_SUB, ROW_ATOMIC_FETCH_SUB_AT, ROW_ATOMIC_INTO_INNER, ROW_ATOMIC_LOAD, ROW_ATOMIC_LOAD_AT, ROW_ATOMIC_STORE,
@@ -617,6 +621,7 @@ pub const ROWS: [Row; 182] = [
     ROW_SIMD_FROM_BITMASK,
     ROW_SIMD_BITCAST,
     ROW_BUF_DROP_FROM_DISCARD,
+    ROW_SIMD_SQRT, ROW_SIMD_ABS,
 ]
 
 /// Packed copy metadata word per intrinsic row, derived at compile time from `ROWS` so
@@ -634,11 +639,11 @@ priv const META_TOTAL: u64 = 1 << 8
 priv const META_DETERMINISTIC: u64 = 1 << 9
 priv const META_TARGET_ABI: u64 = 1 << 10
 
-priv const ROW_META: [u64; 182] = {
-    let out: [u64; 182] = [0; 182]
+priv const ROW_META: [u64; 184] = {
+    let out: [u64; 184] = [0; 184]
     let rows = ROWS
     let _ = out[if rows.len == out.len { 0 } else { out.len }]
-    for k in 0..182 {
+    for k in 0..184 {
         let r = rows[k]
         let argc = r.args.len()
         let _ = out[if argc <= 10 { 0 } else { out.len }]
@@ -668,8 +673,8 @@ priv const ROW_META: [u64; 182] = {
 
 /// Pure copy 1-byte ordinal-to-id table derived at compile time from `ROWS`, so `from_ordinal`
 /// reads `.rodata` directly without copying or retaining the non-copy `ROWS` array.
-priv const ROW_IDS: [IntrinsicId; 182] = {
-    let out: [IntrinsicId; 182] = [.SizeOf; 182]
+priv const ROW_IDS: [IntrinsicId; 184] = {
+    let out: [IntrinsicId; 184] = [.SizeOf; 184]
     let rows = ROWS
     let _ = out[if rows.len == out.len { 0 } else { out.len }]
     for k in 0..out.len {
@@ -730,7 +735,7 @@ pub fn row_at(id: IntrinsicId) -> Row {
         IntrinsicId.Steps => ROW_STEPS, IntrinsicId.VolatileZeroBytes => ROW_VOLATILE_ZERO_BYTES, IntrinsicId.RtSliceFromParts => ROW_RT_SLICE_FROM_PARTS,
         IntrinsicId.SimdLoad => ROW_SIMD_LOAD, IntrinsicId.SimdLoadSlice => ROW_SIMD_LOAD_SLICE, IntrinsicId.SimdStore => ROW_SIMD_STORE,
         IntrinsicId.SimdMovemask => ROW_SIMD_MOVEMASK, IntrinsicId.SimdSelect => ROW_SIMD_SELECT, IntrinsicId.SimdSwizzle => ROW_SIMD_SWIZZLE,
-        IntrinsicId.SimdAlignr => ROW_SIMD_ALIGNR, IntrinsicId.SimdFma => ROW_SIMD_FMA, IntrinsicId.SimdSatAdd => ROW_SIMD_SAT_ADD,
+        IntrinsicId.SimdAlignr => ROW_SIMD_ALIGNR, IntrinsicId.SimdFma => ROW_SIMD_FMA, IntrinsicId.SimdSqrt => ROW_SIMD_SQRT, IntrinsicId.SimdAbs => ROW_SIMD_ABS, IntrinsicId.SimdSatAdd => ROW_SIMD_SAT_ADD,
         IntrinsicId.SimdSatSub => ROW_SIMD_SAT_SUB, IntrinsicId.SimdReduceAdd => ROW_SIMD_REDUCE_ADD, IntrinsicId.SimdPopcount => ROW_SIMD_POPCOUNT,
         IntrinsicId.CryptoSha256Blocks => ROW_CRYPTO_SHA256_BLOCKS, IntrinsicId.RtJobParts => ROW_RT_JOB_PARTS, IntrinsicId.RtBufFromParts => ROW_RT_BUF_FROM_PARTS,
         IntrinsicId.SimdStoreSlice => ROW_SIMD_STORE_SLICE, IntrinsicId.RtRootAddr => ROW_RT_ROOT_ADDR, IntrinsicId.RtTlsAddr => ROW_RT_TLS_ADDR,
@@ -833,7 +838,7 @@ pub fn id_of(text: str) -> Option<IntrinsicId> {
             "f64_sqrt" => Option.Some(IntrinsicId.F64Sqrt), "f32_ceil" => Option.Some(IntrinsicId.F32Ceil),
             "f64_ceil" => Option.Some(IntrinsicId.F64Ceil), "park_u32" => Option.Some(IntrinsicId.ParkU32),
             "popcount" => Option.Some(IntrinsicId.Popcount), "rt_alloc" => Option.Some(IntrinsicId.RtAlloc),
-            "simd_fma" => Option.Some(IntrinsicId.SimdFma), "str_byte" => Option.Some(IntrinsicId.StrByte), "str_push" => Option.Some(IntrinsicId.StrPush),
+            "simd_fma" => Option.Some(IntrinsicId.SimdFma), "simd_abs" => Option.Some(IntrinsicId.SimdAbs), "str_byte" => Option.Some(IntrinsicId.StrByte), "str_push" => Option.Some(IntrinsicId.StrPush),
             _ => Option.None
         },
         9 => match text {
@@ -842,7 +847,7 @@ pub fn id_of(text: str) -> Option<IntrinsicId> {
             "f32_floor" => Option.Some(IntrinsicId.F32Floor), "f32_trunc" => Option.Some(IntrinsicId.F32Trunc),
             "f64_floor" => Option.Some(IntrinsicId.F64Floor), "f64_trunc" => Option.Some(IntrinsicId.F64Trunc),
             "rt_memcmp" => Option.Some(IntrinsicId.RtMemcmp), "rt_memcpy" => Option.Some(IntrinsicId.RtMemcpy),
-            "simd_lane" => Option.Some(IntrinsicId.SimdLane), "simd_load" => Option.Some(IntrinsicId.SimdLoad), "slice_len" => Option.Some(IntrinsicId.SliceLen),
+            "simd_lane" => Option.Some(IntrinsicId.SimdLane), "simd_load" => Option.Some(IntrinsicId.SimdLoad), "simd_sqrt" => Option.Some(IntrinsicId.SimdSqrt), "slice_len" => Option.Some(IntrinsicId.SliceLen),
             "simd_udot" => Option.Some(IntrinsicId.SimdUdot), "simd_sdot" => Option.Some(IntrinsicId.SimdSdot), "simd_madd" => Option.Some(IntrinsicId.SimdMadd),
             "target_os" => Option.Some(IntrinsicId.TargetOs),
             "slice_sub" => Option.Some(IntrinsicId.SliceSub), "str_slice" => Option.Some(IntrinsicId.StrSlice),
