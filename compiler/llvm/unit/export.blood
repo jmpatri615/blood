@@ -19,6 +19,8 @@ priv fn export_ty_needs_frame(m: BirModule, mut memo: AbiMemo, ty: u32) -> bool 
 priv fn export_op_is_scope_free(op: BirOp) -> bool {
     match op {
         BirOp.Const { .. }
+        // Allocates only for an owning type, and `export_ty_needs_frame` refuses those first.
+        | BirOp.LoadConstDef { .. }
         | BirOp.Copy { .. }
         | BirOp.Unary { .. }
         | BirOp.Binary { .. }
@@ -307,6 +309,8 @@ priv fn export_atom_target_is_trap_free(target: AtomTarget) -> bool {
 priv fn export_op_is_trap_free(op: BirOp) -> bool {
     match op {
         BirOp.Const { .. }
+        // Allocates only for an owning type, and `export_ty_needs_frame` refuses those first.
+        | BirOp.LoadConstDef { .. }
         | BirOp.Copy { .. }
         | BirOp.MathUnary { .. }
         | BirOp.CarryArith { .. }

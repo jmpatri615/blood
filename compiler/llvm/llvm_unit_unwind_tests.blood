@@ -486,6 +486,19 @@ test "pure-leaf @export skips the export frame unless a body or local callee end
     assert w_uirq.contains("@__blood_export_enter") && w_uirq.contains("@__blood_export_leave")
 }
 
+test "an export that reads a plain const keeps the bare wrapper, one that reads an owning const does not" {
+    let m = empty_module()
+    m.types = [BirTypeNode.Unit, ty_scalar(BirScalar.I32), BirTypeNode.Str]
+    m.refs = [tcallee(0xE21), tcallee(0xE22)]
+    m.names = [BirName { def: 0, name: "konst.export" }, BirName { def: 1, name: "konst.value" }]
+    let plain = ir_probe_fn(0, [], [], 1, [1], [ir_probe_inst(BirOp.LoadConstDef { dst: 0, def_hash: 1 })], 0)
+    let owning = ir_probe_fn(0, [], [], 1, [2, 1], [ir_probe_inst(BirOp.LoadConstDef { dst: 0, def_hash: 1 }), ir_probe_const(1, BirLiteral.Scalar { scalar: BirScalar.I32, bits: 0 })], 1)
+    m.functions = [BirFunctionEntry { def: 0, function: plain.clone() }]
+    let memo = emit_memo(m)
+    assert export_is_pure_leaf(m, mut memo.abi, [], plain, StepCount.Off)
+    assert !export_is_pure_leaf(m, mut memo.abi, [], owning, StepCount.Off)
+}
+
 /// A framed exported probe (uses_arena = true so it is never pure-leaf) emitting the real
 /// wrapper for the mode, apple flag, return symbol, and frame need.
 priv fn cont_probe_wrapper(target: LlvmTarget, mode: RtMode, apple: bool, fn_sym: str, c_name: str, need: ExportFrameNeed) -> (str, Vec<EmitRow>) fails { BodyGap } {
