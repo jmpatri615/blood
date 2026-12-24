@@ -36,6 +36,47 @@ priv fn copy_is_ssa_alias(m: BirModule, mut abi: AbiMemo, ty: u32) -> bool {
 }
 
 pub fn push_load(mut out: str, fe: FnEmitter, c: FnCtx, m: BirModule, mut memo: EmitMemo, dst: u32, ptr: str) fails { BodyGap } {
+    push_load_extra_md(mut out, fe, c, m, mut memo, dst, ptr, "")?
+}
+
+/// `!range` + `!noundef` metadata for unsigned scalar loads of refined fields on `BirRepr.Default`,
+/// non-`interior_mut`, non-`std.Box` structs (matching `enum_tag_range_md` and `B32LenRange`).
+pub fn struct_field_range_md(m: BirModule, memo: AbiMemo, container_ty: u32, field_idx: u64, dst_ty: u32) -> str {
+    let cur = container_ty
+    for _ in 0..8 {
+        let cu = cur.to_u64()
+        if cu >= m.types.len() { return "" }
+        match m.types[cu] {
+            BirTypeNode.View { elem } | BirTypeNode.Mut { elem } => cur = elem
+            BirTypeNode.Struct { def } => {
+                let Option.Some(row) = memo_struct_row(memo, def) else { return "" }
+                let s = m.structs[row.to_u64()]
+                if !(s.repr is BirRepr.Default) || s.interior_mut || is_std_box_struct(s.fields, s.field_ranges, m.types) { return "" }
+                if field_idx >= s.field_ranges.len() { return "" }
+                let Option.Some(r) = s.field_ranges[field_idx] else { return "" }
+                if r.start > r.end { return "" }
+                let du = dst_ty.to_u64()
+                if du >= m.types.len() { return "" }
+                let BirTypeNode.Scalar { scalar } = m.types[du] else { return "" }
+                let max_u: u64 = match scalar {
+                    BirScalar.U8 => 255u64
+                    BirScalar.U16 => 65535u64
+                    BirScalar.U32 => 4294967295u64
+                    BirScalar.U64 => std.u64.MAX
+                    _ => return ""
+                }
+                if r.end >= max_u { return "" }
+                let hi_excl = r.end + 1u64
+                let ty = llvm_scalar(scalar)
+                return ", !range !{$ty ${r.start}, $ty $hi_excl}, !noundef !{}"
+            }
+            _ => return ""
+        }
+    }
+    ""
+}
+
+pub fn push_load_extra_md(mut out: str, fe: FnEmitter, c: FnCtx, m: BirModule, mut memo: EmitMemo, dst: u32, ptr: str, extra_md: str) fails { BodyGap } {
     let ty = body_reg_ty(c, dst)
     let sa = type_size_align(m, mut memo.abi, ty)
     if uses_reg_cell(m, mut memo.abi, ty) {
@@ -51,6 +92,7 @@ pub fn push_load(mut out: str, fe: FnEmitter, c: FnCtx, m: BirModule, mut memo: 
     }
     else {
         out.push("  "); out.push(fe.frame.regs[dst.to_u64()]); out.push(" = load "); push_ty_fast(mut out, m, mut memo, ty); out.push(", ptr "); out.push(ptr); out.push(", align "); out.push_u64(sa.align); push_load_md(mut out, m, mut memo.abi, ty)
+        if extra_md.len() > 0u64 { out.push(extra_md) }
         if fe.active_alias_md.len() > 0u64 { out.push(fe.active_alias_md) }
         push_inst_end(mut out, fe)
     }

@@ -1355,3 +1355,26 @@ test "NicheWords with padded or union secondary variant uses Sret and FallibleNi
         ir_judge(cc, "program_niche_sret", pir)?
     }
 }
+
+/// `fn(p: S) -> u32 { p.v }` for a struct whose `u32` field `v` is refined to `0..=7`.
+priv fn refined_field_unit(repr: BirRepr, interior_mut: bool) -> UnitInput fails { Malformed, BodyGap } {
+    let m = empty_module()
+    m.types = [ty_scalar(BirScalar.U32), BirTypeNode.Struct { def: 0 }]
+    m.refs = [BirRef.Layout { id: layout_hash_str("Refined") }, tcallee(0xF1E1D)]
+    m.structs = [BirStructDef { def: 0, fields: [BirField { name: "v", ty: 0 }], field_ranges: [Option.Some(WrappingRange { start: 0u64, end: 7u64 })], repr, interior_mut }]
+    let field = BirPlace { root: 0, projections: [BirProj.Field { field_idx: 0, field_ty: 0 }] }
+    let f = ir_probe_fn(1, [BirParam { name: "p", slot: 0, ty: 1, convention: ParamConvention.Read }],
+        [BirSlot { id: 0, name: "p", ty: 1, kind: BirSlotKind.ParamBorrow }], 0, [0], [ir_probe_copy_load(0, field)], 0)
+    m.functions.push(BirFunctionEntry { def: 1, function: f })
+    let w = BirWire { target: "x86_64-unknown-linux-gnu", entry_abi: EntryAbi.Program, arena_capacity_bytes: 65536, unchecked_bounds: false, module: m, library: Option<AbiPlan>.None }
+    fixture_unit_input(w, 1, StepCount.Off, false)?
+}
+
+test "a refined field load carries its range, and one that foreign or shared code can write does not" {
+    let refined = emit_fn_unit(refined_field_unit(BirRepr.Default, false)?)?
+    assert refined.contains(", !range !{i32 0, i32 8}, !noundef !{}")
+    let foreign = emit_fn_unit(refined_field_unit(BirRepr.C { nopad: false }, false)?)?
+    assert foreign.contains("load i32") && !foreign.contains("!range")
+    let shared = emit_fn_unit(refined_field_unit(BirRepr.Default, true)?)?
+    assert shared.contains("load i32") && !shared.contains("!range")
+}

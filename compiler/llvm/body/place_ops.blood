@@ -131,7 +131,8 @@ priv fn push_extract_field(mut out: str, mut fe: FnEmitter, ctx: PlaceCtx, mut m
     }
     let .Some(at) = base_at else {
         if !owns_buf(ctx.m, dst_ty, mut memo.abi) {
-            push_load(mut out, fe, ctx.c, ctx.m, mut memo, dst, fp)?
+            let rmd = struct_field_range_md(ctx.m, memo.abi, base_ty, field_idx, dst_ty)
+            push_load_extra_md(mut out, fe, ctx.c, ctx.m, mut memo, dst, fp, rmd)?
         } else if ctx.m.types[dst_ty.to_u64()] is BirTypeNode.Str {
             emit_staged_const_str_load(mut out, mut fe, ctx.m, mut memo, dst, fp, dst_ty)
         } else {
@@ -144,7 +145,11 @@ priv fn push_extract_field(mut out: str, mut fe: FnEmitter, ctx: PlaceCtx, mut m
         if owns_buf(ctx.m, dst_ty, mut memo.abi) { glue_retain(mut out, mut fe, ctx.c, ctx.m, mut memo, dst_ty, reg_cell(fe, dst))? }
         return
     }
-    if !owns_buf(ctx.m, dst_ty, mut memo.abi) { push_load(mut out, fe, ctx.c, ctx.m, mut memo, dst, fp)?; return }
+    if !owns_buf(ctx.m, dst_ty, mut memo.abi) {
+        let rmd = struct_field_range_md(ctx.m, memo.abi, base_ty, field_idx, dst_ty)
+        push_load_extra_md(mut out, fe, ctx.c, ctx.m, mut memo, dst, fp, rmd)?
+        return
+    }
     if !moving(fe, ctx.c, ctx.m, mut memo.abi, base) { retained_load(mut out, mut fe, ctx.c, ctx.m, mut memo, dst, fp)?; return }
     match ctx.m.types[base_ty.to_u64()] {
         BirTypeNode.Struct { def } => match memo_struct_row(memo.abi, def) {

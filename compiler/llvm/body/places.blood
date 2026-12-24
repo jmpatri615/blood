@@ -1481,7 +1481,20 @@ pub fn push_place_load(mut out: str, mut fe: FnEmitter, c: FnCtx, m: BirModule, 
         } else if dst_is_str && staged_const_read_only_place(c, fe, m, place) {
             emit_staged_const_str_load(mut out, mut fe, m, mut memo, dst, ptr, body_reg_ty(c, dst))
         } else if retain { retained_load(mut out, mut fe, c, m, mut memo, dst, ptr)? }
-        else { push_load(mut out, fe, c, m, mut memo, dst, ptr)?; rehome_borrowed_strs(mut out, mut fe, c, m, mut memo, dst, ptr)? }
+        else {
+            let rmd: str = if place.projections.len() > 0u64 && place.root.to_u64() < c.f.slots.len() {
+                let np = place.projections.len()
+                match place.projections[np - 1u64] {
+                    BirProj.Field { field_idx, .. } => {
+                        let cty = if np == 1u64 { c.f.slots[place.root.to_u64()].ty } else { projection_ty(place.projections[np - 2u64]) }
+                        struct_field_range_md(m, memo.abi, cty, field_idx, body_reg_ty(c, dst))
+                    }
+                    _ => ""
+                }
+            } else { "" }
+            push_load_extra_md(mut out, fe, c, m, mut memo, dst, ptr, rmd)?
+            rehome_borrowed_strs(mut out, mut fe, c, m, mut memo, dst, ptr)?
+        }
     }
 }
 
