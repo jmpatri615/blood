@@ -901,7 +901,7 @@ priv fn walk_storage(mut out: str, mut fe: FnEmitter, c: FnCtx, m: BirModule, mu
                                 ir_id("%gepi_a_", n)
                             } else { idx }
                             let idx_ty = ptr_idx_ty(fe.ptr_width)
-                            out.push("  %gep_a_"); out.push_u64(n); out.push(" = "); out.push(unsigned_gep_op(fe.ptr_width)); push_ty_fast(mut out, m, mut memo, ty); out.push(", ptr "); out.push(ptr); out.push(", "); out.push(idx_ty); out.push(" 0, "); out.push(idx_ty); out.push(" "); out.push(idx_val); push_inst_end(mut out, fe)
+                            out.push("  %gep_a_"); out.push_u64(n); out.push(" = "); out.push(if type_size_align(m, mut memo.abi, ty).size < 0x8000_0000 { "getelementptr inbounds " } else { unsigned_gep_op(fe.ptr_width) }); push_ty_fast(mut out, m, mut memo, ty); out.push(", ptr "); out.push(ptr); out.push(", "); out.push(idx_ty); out.push(" 0, "); out.push(idx_ty); out.push(" "); out.push(idx_val); push_inst_end(mut out, fe)
                         }
                         ptr = ir_id("%gep_a_", n)
                     }

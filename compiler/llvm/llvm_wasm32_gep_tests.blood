@@ -3,7 +3,8 @@
 /// - Verifies a variable `i32` element index uses plain `getelementptr` on `PtrWidth.B32` (omitting
 ///   `inbounds`, whose signed `i32` index reading makes `>= 2 GiB` byte offsets `poison`, and omitting
 ///   `nuw`, which requires LLVM 19+ and fails on Clang 16–18), while fixed struct-field offsets keep
-///   `inbounds` and every `PtrWidth.B64` GEP is unchanged
+///   `inbounds`, an index into a fixed array under 2 GiB (already bounds checked) uses `inbounds` too,
+///   and every `PtrWidth.B64` GEP is unchanged
 /// - Verifies `!range !{i64 0, i64 4294967296}` on non-ZST slice/buf/str length loads (and omits it on ZST `[[u8; 0]]`)
 /// - Verifies `PtrWidth.B64` (`x86_64`, `aarch64`) IR is unchanged (pure `i64` GEPs, no `!range`, no `%gepi_`)
 /// - Proves under real `clang-23 --target=wasm32-unknown-unknown -O3 -msimd128 -S` that:
@@ -340,10 +341,10 @@ test "Wasm32 PtrWidth.B32 emits i32 GEPs after i64 bounds checks and !range on n
     assert a32.contains("getelementptr [16 x i32], ptr %slot_2, i32 0, i32 %ari_")
     assert a32.contains("icmp uge i64 %r_0, 64")
     assert a32.contains("trunc i64 %r_0 to i32")
-    assert a32.contains("getelementptr [64 x i8], ptr %arg_0, i32 0, i32 %gepi_a_")
+    assert a32.contains("getelementptr inbounds [64 x i8], ptr %arg_0, i32 0, i32 %gepi_a_")
     assert !a32.contains("getelementptr nuw")
     assert ub_at(a32, "icmp uge i64 %r_0, 64") < ub_at(a32, "trunc i64 %r_0 to i32")
-    assert ub_at(a32, "trunc i64 %r_0 to i32") < ub_at(a32, "getelementptr [64 x i8]")
+    assert ub_at(a32, "trunc i64 %r_0 to i32") < ub_at(a32, "getelementptr inbounds [64 x i8]")
     let a64 = gep_emit_def(w64.clone(), 3)?
     assert a64.contains("phi i64 [ 0, %arr_pre_") && a64.contains("icmp ult i64 %ari_") && a64.contains("add nuw i64 %ari_")
     assert a64.contains("getelementptr inbounds [64 x i8], ptr %arg_0, i64 0, i64 %r_0")
