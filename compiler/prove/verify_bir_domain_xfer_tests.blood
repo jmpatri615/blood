@@ -6135,6 +6135,107 @@ test "vb_mark_lent_exposed fails closed on OOB slot roots during seeding" {
     assert wi_nl.addr_exposed[0] && !wi_nl.addr_exposed[1] && wi_nl.addr_exposed[2]
 }
 
+test "struct field_ranges prove LoadPlace, array-of-struct, and ExtractField while excluding non-Default/interior_mut" {
+    // types: 0=Unit, 1=U32, 2=U64, 3=Struct(0:Default[v:U64 in 0..=7]), 4=Array(U64, 8),
+    //        5=Array(Struct(0), 4), 6=Struct(1:C[v:U64 in 0..=7]), 7=Struct(2:interior_mut[v:U64 in 0..=7])
+    let m = compiler.empty_module()
+    m.refs = [
+        compiler.BirRef.Layout { id: compiler.layout_hash_str("S0") },
+        compiler.BirRef.Layout { id: compiler.layout_hash_str("S1") },
+        compiler.BirRef.Layout { id: compiler.layout_hash_str("S2") },
+    ]
+    m.types = [
+        compiler.BirTypeNode.Unit,
+        compiler.BirTypeNode.Scalar { scalar: compiler.BirScalar.U32 },
+        compiler.BirTypeNode.Scalar { scalar: compiler.BirScalar.U64 },
+        compiler.BirTypeNode.Struct { def: 0 },
+        compiler.BirTypeNode.Array { elem: 2, len: 8 },
+        compiler.BirTypeNode.Array { elem: 3, len: 4 },
+        compiler.BirTypeNode.Struct { def: 1 },
+        compiler.BirTypeNode.Struct { def: 2 },
+    ]
+    let rng = Option.Some(compiler.WrappingRange { start: 0u64, end: 7u64 })
+    m.structs = [
+        compiler.BirStructDef { def: 0, fields: [compiler.BirField { name: "v", ty: 2 }], field_ranges: [rng], repr: compiler.BirRepr.Default, copy: true },
+        compiler.BirStructDef { def: 1, fields: [compiler.BirField { name: "v", ty: 2 }], field_ranges: [rng], repr: compiler.BirRepr.C { nopad: false }, copy: true },
+        compiler.BirStructDef { def: 2, fields: [compiler.BirField { name: "v", ty: 2 }], field_ranges: [rng], repr: compiler.BirRepr.Default, interior_mut: true },
+    ]
+    let sfr = vb_compute_struct_field_ranges(m)
+    assert sfr.len() == 1u64
+    assert vb_struct_field_range_get(sfr, 0, 0) is Option.Some(r0) && r0.start == 0u64 && r0.end == 7u64
+    assert vb_struct_field_range_get(sfr, 1, 0) is Option.None
+    assert vb_struct_field_range_get(sfr, 2, 0) is Option.None
+
+    // (a) Direct field LoadPlace (slot 0: Struct(0)), array-of-struct LoadPlace (slot 1: [Struct(0); 4]),
+    //     and ExtractField (reg 4: Struct(0)) all prove indexing into slot 2 ([u64; 8]).
+    let p_direct = compiler.BirPlace { root: 0, projections: [compiler.BirProj.Field { field_idx: 0, field_ty: 2 }] }
+    let p_arr_elem = compiler.BirPlace {
+        root: 1,
+        projections: [
+            compiler.BirProj.Index { index: 5, elem_ty: 3, bounds: compiler.Bounds.Checked },
+            compiler.BirProj.Field { field_idx: 0, field_ty: 2 },
+        ],
+    }
+    let f = vt_fn([
+        vbx_sfl_slot(0, 3, compiler.BirSlotKind.ParamInout, false),
+        vbx_sfl_slot(1, 5, compiler.BirSlotKind.ParamInout, false),
+        vbx_sfl_slot(2, 4, compiler.BirSlotKind.ParamInout, false),
+    ], [0, 2, 2, 2, 3, 2, 2, 2, 2], [vt_blk(0, [
+        vt_inst(compiler.BirOp.Const { dst: 5, value: compiler.BirLiteral.Scalar { scalar: compiler.BirScalar.U64, bits: 1 } }),
+        vt_inst(compiler.BirOp.LoadPlace { dst: 1, place: p_direct }),
+        vt_inst(compiler.BirOp.LoadPlace { dst: 6, place: compiler.BirPlace { root: 2, projections: [compiler.BirProj.Index { index: 1, elem_ty: 2, bounds: compiler.Bounds.Checked }] } }),
+        vt_inst(compiler.BirOp.LoadPlace { dst: 2, place: p_arr_elem }),
+        vt_inst(compiler.BirOp.LoadPlace { dst: 7, place: compiler.BirPlace { root: 2, projections: [compiler.BirProj.Index { index: 2, elem_ty: 2, bounds: compiler.Bounds.Checked }] } }),
+        vt_inst(compiler.BirOp.LoadPlace { dst: 4, place: vt_place_of(0) }),
+        vt_inst(compiler.BirOp.ExtractField { dst: 3, base_ty: 3, base: 4, field_idx: 0 }),
+        vt_inst(compiler.BirOp.LoadPlace { dst: 8, place: compiler.BirPlace { root: 2, projections: [compiler.BirProj.Index { index: 3, elem_ty: 2, bounds: compiler.Bounds.Checked }] } }),
+        vt_inst(compiler.BirOp.Const { dst: 0, value: compiler.BirLiteral.Unit }),
+    ], compiler.BirTerminator.Return { value: 0, origin: Option.None })])
+    let no = compiler.RcFlags { borrowed: false, needs_zero: false }
+    let io = compiler.InstOwnership { dead_uses: [], single_use_dead: [], unused_def: Option.None, changes: [] }
+    f.def = 1
+    f.params = [
+        compiler.BirParam { name: "p0", slot: 0, ty: 3, convention: compiler.ParamConvention.Inout },
+        compiler.BirParam { name: "p1", slot: 1, ty: 5, convention: compiler.ParamConvention.Inout },
+        compiler.BirParam { name: "p2", slot: 2, ty: 4, convention: compiler.ParamConvention.Inout },
+    ]
+    f.counted = Option.Some { value: compiler.FnOwnership {
+        regs: Vec.filled(9u64, no),
+        slots: Vec.filled(3u64, no),
+        blocks: [compiler.BlockOwnership { dead_on_entry: [], entry: Vec.filled(3u64, compiler.SlotState.Init), insts: Vec.filled(9u64, io.clone()) }],
+    } }
+    let inf = infer_and_verify_unit(m, move f)?
+    for ii in [2u64, 4u64, 7u64] {
+        assert inf.blocks[0].insts[ii].op is compiler.BirOp.LoadPlace { place, .. }
+            && place.projections[0] is compiler.BirProj.Index { bounds: compiler.Bounds.Proved, .. }
+    }
+    let om = own_memo(m)
+    check_unit_with_memo(m, inf, mut om)?
+
+    // (b) @repr(C) struct field does NOT prove index bounds (stays Bounds.Checked).
+    let f_c = vt_fn([
+        vbx_sfl_slot(0, 6, compiler.BirSlotKind.ParamInout, false),
+        vbx_sfl_slot(1, 4, compiler.BirSlotKind.ParamInout, false),
+    ], [0, 2, 2], [vt_blk(0, [
+        vt_inst(compiler.BirOp.LoadPlace { dst: 1, place: compiler.BirPlace { root: 0, projections: [compiler.BirProj.Field { field_idx: 0, field_ty: 2 }] } }),
+        vt_inst(compiler.BirOp.LoadPlace { dst: 2, place: compiler.BirPlace { root: 1, projections: [compiler.BirProj.Index { index: 1, elem_ty: 2, bounds: compiler.Bounds.Checked }] } }),
+        vt_inst(compiler.BirOp.Const { dst: 0, value: compiler.BirLiteral.Unit }),
+    ], compiler.BirTerminator.Return { value: 0, origin: Option.None })])
+    f_c.def = 2
+    f_c.params = [
+        compiler.BirParam { name: "p0", slot: 0, ty: 6, convention: compiler.ParamConvention.Inout },
+        compiler.BirParam { name: "p1", slot: 1, ty: 4, convention: compiler.ParamConvention.Inout },
+    ]
+    f_c.counted = Option.Some { value: compiler.FnOwnership {
+        regs: Vec.filled(3u64, no),
+        slots: Vec.filled(2u64, no),
+        blocks: [compiler.BlockOwnership { dead_on_entry: [], entry: Vec.filled(2u64, compiler.SlotState.Init), insts: Vec.filled(3u64, io) }],
+    } }
+    let inf_c = infer_and_verify_unit(m, move f_c)?
+    assert inf_c.blocks[0].insts[1].op is compiler.BirOp.LoadPlace { place, .. }
+        && place.projections[0] is compiler.BirProj.Index { bounds: compiler.Bounds.Checked, .. }
+}
+
 /// Builds a full `PredSnap` carrying `sub_rels` and a single written slot `a_ja`.
 priv fn vbx_full_sr(
     span_len: u64,

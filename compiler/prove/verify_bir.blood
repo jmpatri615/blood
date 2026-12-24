@@ -91,6 +91,7 @@ pub struct BirCfg {
     priv non_empty_vec_defs: Set<u32> = Set.new(),
     /// Confined fork spill slots (`conf_s == 2`), set only by `verify_bir_fork_structural`.
     priv fork_spill_slots: Vec<bool> = [],
+    priv struct_field_ranges: Vec<(u64, compiler.WrappingRange)> = [],
 }
 
 /// Capability token: an owned `UnitInput` whose body and every attached leaf passed the full
@@ -105,6 +106,44 @@ pub struct VerifiedUnit { priv input: compiler.UnitInput }
 pub fn VerifiedUnit.into_input(move v: VerifiedUnit) -> compiler.UnitInput { v.input }
 
 // --- Unified layered entrypoints (Structural -> Domain -> Ownership) ---
+
+/// Collect sorted `(struct_def << 32) | field_idx -> WrappingRange` entries for refined unsigned
+/// scalar fields of `BirRepr.Default`, non-`interior_mut`, non-`std.Box` structs. Matches Blood's
+/// FFI boundary (`nominal_struct_def_origin` strips `field_ranges` on `@repr(C)` / `@repr(transparent)`
+/// / `Union`, and checking `BirRepr.Default` here keeps synthetic BIR fail-closed too).
+priv fn vb_compute_struct_field_ranges(m: compiler.BirModule) -> Vec<(u64, compiler.WrappingRange)> {
+    let out: Vec<(u64, compiler.WrappingRange)> = []
+    for s in m.structs {
+        if !(s.repr is compiler.BirRepr.Default) || s.interior_mut || s.field_ranges.len() == 0u64 { continue }
+        if compiler.is_std_box_struct(s.fields, s.field_ranges, m.types) { continue }
+        let lim = if s.fields.len() < s.field_ranges.len() { s.fields.len() } else { s.field_ranges.len() }
+        for fi: u64 in 0..lim {
+            if fi >= 0x1_0000_0000u64 { break }
+            let Option.Some { value: r } = s.field_ranges[fi] else { continue }
+            if r.start > r.end { continue }
+            let fty = s.fields[fi].ty.to_u64()
+            if fty >= m.types.len() { continue }
+            if m.types[fty] is compiler.BirTypeNode.Scalar { scalar } {
+                if vb_scalar_span(scalar) is Option.Some { value: Span.Unsigned { bits, .. } } {
+                    let max_u = unsigned_max(bits)
+                    if r.end <= max_u && (r.start > 0u64 || r.end < max_u) {
+                        out.push(((s.def.to_u64() << 32) | fi, r))
+                    }
+                }
+            }
+        }
+    }
+    for i: u64 in 1..out.len() {
+        let cur = out[i]
+        let j = i
+        while j > 0u64 && out[j - 1u64].0 > cur.0 {
+            out[j] = out[j - 1u64]
+            j -= 1u64
+        }
+        out[j] = cur
+    }
+    out
+}
 
 @derive(Copy)
 priv enum InferRollback {
@@ -133,6 +172,7 @@ priv fn vb_prepare_domain_inputs(
     }
     cfg.slot_field_local = vb_compute_slot_field_local_with(m, f, mut om, cfg.read_clean_tys)
     cfg.slot_elem_cand = vb_compute_slot_elem_cand_with_cfg(m, f, cfg, mut om)
+    cfg.struct_field_ranges = vb_compute_struct_field_ranges(m)
     vb_fn_const_vals(m, f, cfg, mut baked_consts)
 }
 

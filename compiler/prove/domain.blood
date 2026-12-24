@@ -73,6 +73,7 @@ pub struct BirPool {
     priv elem_has_val: Vec<bool> = []
     priv elem_copy_edges: Vec<(u32, u32)> = []
     priv slot_elem_sym: Vec<u64> = []
+    priv struct_field_ranges: Vec<(u64, compiler.WrappingRange)> = []
     priv reserved_bufs: Option<Vec<ReservedBufSlot>> = .None
 }
 

@@ -453,6 +453,78 @@ priv fn vb_widen_dst_len_u64(types: Vec<compiler.BirTypeNode>, f: compiler.BirFu
     if su < env.slot_bool.len() { vb_set_reg_bool(mut env, dst, env.slot_bool[su]) }
 }
 
+priv fn vb_struct_field_range_get(ranges: Vec<(u64, compiler.WrappingRange)>, def: u32, field_idx: u64) -> Option<compiler.WrappingRange> {
+    if ranges.len() == 0u64 || field_idx >= 0x1_0000_0000u64 { return Option.None }
+    let key = (def.to_u64() << 32) | field_idx
+    let lo: u64 = 0u64
+    let hi: u64 = ranges.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        let k = ranges[mid].0
+        if k == key { return Option.Some { value: ranges[mid].1 } }
+        if k < key { lo = mid + 1u64 } else { hi = mid }
+    }
+    Option.None
+}
+
+priv fn vb_struct_field_span(types: Vec<compiler.BirTypeNode>, pool: BirPool, container_ty: u32, field_idx: u64, dst_ty: u32) -> Option<Span> {
+    if pool.struct_field_ranges.len() == 0u64 { return Option.None }
+    let c = vb_unwrap_borrow(types, container_ty).to_u64()
+    if c >= types.len() { return Option.None }
+    let compiler.BirTypeNode.Struct { def } = types[c] else { return Option.None }
+    let Option.Some { value: r } = vb_struct_field_range_get(pool.struct_field_ranges, def, field_idx) else { return Option.None }
+    if r.start > r.end { return Option.None }
+    match vb_ty_span(types, dst_ty) {
+        Option.Some { value: Span.Unsigned { bits, .. } } if r.end <= unsigned_max(bits) =>
+            Option.Some { value: Span.Unsigned { bits, lo: r.start, hi: r.end } }
+        _ => Option.None
+    }
+}
+
+priv fn vb_place_field_span(types: Vec<compiler.BirTypeNode>, f: compiler.BirFunction, pool: BirPool, dst: u32, place: compiler.BirPlace) -> Option<Span> {
+    if pool.struct_field_ranges.len() == 0u64 || place.projections.len() == 0u64 || place.root.to_u64() >= f.slots.len() || dst.to_u64() >= f.reg_types.len() {
+        return Option.None
+    }
+    let n = place.projections.len()
+    let compiler.BirProj.Field { field_idx, field_ty } = place.projections[n - 1u64] else { return Option.None }
+    let dst_ty = f.reg_types[dst.to_u64()]
+    if field_ty != dst_ty { return Option.None }
+    for i: u64 in 0..(n - 1u64) {
+        if place.projections[i] is compiler.BirProj.UnionField { return Option.None }
+    }
+    let container_ty = if n == 1u64 { f.slots[place.root.to_u64()].ty } else { compiler.projection_ty(place.projections[n - 2u64]) }
+    vb_struct_field_span(types, pool, container_ty, field_idx, dst_ty)
+}
+
+priv fn vb_span_intersect_opt(a: Option<Span>, b: Option<Span>) -> Option<Span> {
+    match (a, b) {
+        (Option.Some { value: Span.Unsigned { bits: ba, lo: la, hi: ha } }, Option.Some { value: Span.Unsigned { bits: bb, lo: lb, hi: hb } }) if ba == bb => {
+            let lo = if la > lb { la } else { lb }
+            let hi = if ha < hb { ha } else { hb }
+            if lo <= hi { Option.Some { value: Span.Unsigned { bits: ba, lo, hi } } } else { a }
+        }
+        (Option.Some, Option.None) => a
+        (Option.None, Option.Some) => b
+        _ => a
+    }
+}
+
+priv fn vb_narrow_aff_span(mut pool: BirPool, mut env: BirEnv, a: Aff, sp: Span) {
+    if a.scale != 1 || a.offset != 0 { return () }
+    let idx = a.root.to_u64()
+    if idx >= env.facts.spans.len() { return () }
+    let Span.Unsigned { bits, lo, hi } = sp else { return () }
+    if env.facts.spans[idx] is Option.Some { value: Span.Unsigned { bits: cb, lo: clo, hi: chi } } {
+        if cb != bits { return () }
+        let nlo = if clo > lo { clo } else { lo }
+        let nhi = if chi < hi { chi } else { hi }
+        if nlo <= nhi && (nlo > clo || nhi < chi) {
+            FlowFacts.set_span(mut env.facts, idx, Option.Some { value: Span.Unsigned { bits, lo: nlo, hi: nhi } })
+            let _ = FlowFacts.propagate_edges_with(mut env.facts, mut pool.sc)
+        }
+    }
+}
+
 priv fn vb_elem_span_for(types: Vec<compiler.BirTypeNode>, f: compiler.BirFunction, pool: BirPool, dst: u32, place: compiler.BirPlace, is_buf_get: bool) -> Option<Span> {
     let si = place.root.to_u64()
     if si >= pool.slot_elem_span.len() { return Option.None }
@@ -569,13 +641,18 @@ priv fn vb_transfer_inst_fast(types: Vec<compiler.BirTypeNode>, f: compiler.BirF
             if place.projections.len() == 0 && place.root.to_u64() < env.slot_val.len() {
                 vb_load_slot_to_reg(types, f, mut pool, mut env, dst, place.root, true)
             } else {
+                let fsp = vb_place_field_span(types, f, pool, dst, place)
                 match vb_load_field(types, f, mut pool, mut env, dst, place) {
-                    .Some(a) => { vb_set_reg(mut env, dst, a); vb_set_reg_bool(mut env, dst, Option.None) }
-                    .None => if pool.slot_elem_span.len() > 0u64 {
-                        let sp = vb_elem_span_for(types, f, pool, dst, place, false)
+                    .Some(a) => {
+                        if fsp is Option.Some { value: sp } { vb_narrow_aff_span(mut pool, mut env, a, sp) }
+                        vb_set_reg(mut env, dst, a); vb_set_reg_bool(mut env, dst, Option.None)
+                    }
+                    .None => {
+                        let esp = if pool.slot_elem_span.len() > 0u64 { vb_elem_span_for(types, f, pool, dst, place, false) } else { Option<Span>.None }
+                        let sp = vb_span_intersect_opt(esp, fsp)
                         if sp is Option.Some { vb_bind_span(types, f, mut pool, mut env, dst, sp); vb_set_reg_bool(mut env, dst, Option.None) }
                         else { vb_fresh_reg(types, f, mut pool, mut env, dst) }
-                    } else { vb_fresh_reg(types, f, mut pool, mut env, dst) }
+                    }
                 }
             }
         }
@@ -862,7 +939,11 @@ priv fn vb_transfer_inst_fast(types: Vec<compiler.BirTypeNode>, f: compiler.BirF
                     }
                 }
             }
-            if !bound { vb_fresh_reg(types, f, mut pool, mut env, dst) }
+            if !bound {
+                let fsp = if dst.to_u64() < f.reg_types.len() { vb_struct_field_span(types, pool, base_ty, field_idx, f.reg_types[dst.to_u64()]) } else { Option<Span>.None }
+                if fsp is Option.Some { vb_bind_span(types, f, mut pool, mut env, dst, fsp) }
+                else { vb_fresh_reg(types, f, mut pool, mut env, dst) }
+            }
         }
         _ => {
             match inst.op {
