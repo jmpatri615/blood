@@ -1423,15 +1423,7 @@ pub fn std.simd.f16x4.reduce_add(v: simd<f16, 4>) -> f16 = @intrinsic("simd_redu
 /// Every lane negated.
 @inline(always) pub fn std.simd.f16x4.neg(v: simd<f16, 4>) -> simd<f16, 4> { -v }
 /// Every lane's magnitude, the sign bit cleared as `fabs` clears it (so `-0.0` becomes `+0.0`).
-@inline pub fn std.simd.f16x4.abs(v: simd<f16, 4>) -> simd<f16, 4> {
-    let xs: [f16; 4] = std.simd.f16x4.to_array(v)
-    std.simd.f16x4.from_array([
-        std.f16.from_bits(std.f16.to_bits(xs[0]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[1]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[2]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[3]) & 0x7fffu16),
-    ])
-}
+pub fn std.simd.f16x4.abs(v: simd<f16, 4>) -> simd<f16, 4> = @intrinsic("simd_abs");
 /// Every lane's square root, correctly rounded via `f32` (24 >= 2 * 11 + 2, so no double-rounding).
 @inline pub fn std.simd.f16x4.sqrt(v: simd<f16, 4>) -> simd<f16, 4> {
     let xs: [f16; 4] = std.simd.f16x4.to_array(v)
@@ -1508,19 +1500,7 @@ pub fn std.simd.f16x8.reduce_add(v: simd<f16, 8>) -> f16 = @intrinsic("simd_redu
 /// Every lane negated.
 @inline(always) pub fn std.simd.f16x8.neg(v: simd<f16, 8>) -> simd<f16, 8> { -v }
 /// Every lane's magnitude, the sign bit cleared as `fabs` clears it (so `-0.0` becomes `+0.0`).
-@inline pub fn std.simd.f16x8.abs(v: simd<f16, 8>) -> simd<f16, 8> {
-    let xs: [f16; 8] = std.simd.f16x8.to_array(v)
-    std.simd.f16x8.from_array([
-        std.f16.from_bits(std.f16.to_bits(xs[0]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[1]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[2]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[3]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[4]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[5]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[6]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[7]) & 0x7fffu16),
-    ])
-}
+pub fn std.simd.f16x8.abs(v: simd<f16, 8>) -> simd<f16, 8> = @intrinsic("simd_abs");
 /// Every lane's square root, correctly rounded via `f32` (24 >= 2 * 11 + 2, so no double-rounding).
 @inline pub fn std.simd.f16x8.sqrt(v: simd<f16, 8>) -> simd<f16, 8> {
     let xs: [f16; 8] = std.simd.f16x8.to_array(v)
@@ -1605,13 +1585,7 @@ pub fn std.simd.f16x2.reduce_add(v: simd<f16, 2>) -> f16 = @intrinsic("simd_redu
 /// Every lane negated.
 @inline(always) pub fn std.simd.f16x2.neg(v: simd<f16, 2>) -> simd<f16, 2> { -v }
 /// Every lane's magnitude, the sign bit cleared as `fabs` clears it (so `-0.0` becomes `+0.0`).
-@inline pub fn std.simd.f16x2.abs(v: simd<f16, 2>) -> simd<f16, 2> {
-    let xs: [f16; 2] = std.simd.f16x2.to_array(v)
-    std.simd.f16x2.from_array([
-        std.f16.from_bits(std.f16.to_bits(xs[0]) & 0x7fffu16),
-        std.f16.from_bits(std.f16.to_bits(xs[1]) & 0x7fffu16),
-    ])
-}
+pub fn std.simd.f16x2.abs(v: simd<f16, 2>) -> simd<f16, 2> = @intrinsic("simd_abs");
 /// Every lane's square root, correctly rounded via `f32` (24 >= 2 * 11 + 2, so no double-rounding).
 @inline pub fn std.simd.f16x2.sqrt(v: simd<f16, 2>) -> simd<f16, 2> {
     let xs: [f16; 2] = std.simd.f16x2.to_array(v)
