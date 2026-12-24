@@ -1039,6 +1039,11 @@ pub fn std.simd.f32x4.reduce_add(v: simd<f32, 4>) -> f32 = @intrinsic("simd_redu
 pub fn std.simd.f32x4.abs(v: simd<f32, 4>) -> simd<f32, 4> = @intrinsic("simd_abs");
 /// Every lane's square root, correctly rounded.
 pub fn std.simd.f32x4.sqrt(v: simd<f32, 4>) -> simd<f32, 4> = @intrinsic("simd_sqrt");
+/// The low halves of `a` and `b` interleaved: `a0 b0 a1 b1`. Two rounds of
+/// `interleave_lo`/`interleave_hi` flip a 4 by 4 block of lanes in eight shuffles.
+pub fn std.simd.f32x4.interleave_lo(a: simd<f32, 4>, b: simd<f32, 4>) -> simd<f32, 4> = @intrinsic("simd_zip_lo");
+/// The high halves of `a` and `b` interleaved: `a2 b2 a3 b3`.
+pub fn std.simd.f32x4.interleave_hi(a: simd<f32, 4>, b: simd<f32, 4>) -> simd<f32, 4> = @intrinsic("simd_zip_hi");
 /// The smaller lane of each pair (a NaN operand is not ordered, so `b` wins).
 @inline(always) pub fn std.simd.f32x4.min(a: simd<f32, 4>, b: simd<f32, 4>) -> simd<f32, 4> { std.simd.f32x4.select(a < b, a, b) }
 

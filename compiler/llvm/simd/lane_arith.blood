@@ -20,7 +20,7 @@ pub fn store_lane_vec(mut out: str, fe: FnEmitter, reg: u32, vt: str, val: str, 
 priv fn lane_vec_kind(kind: LaneOpKind) -> bool {
     match kind {
         LaneOpKind.Load | LaneOpKind.LoadSlice | LaneOpKind.Select | LaneOpKind.Swizzle
-        | LaneOpKind.Alignr | LaneOpKind.Fma | LaneOpKind.Sqrt | LaneOpKind.Abs | LaneOpKind.SatAdd | LaneOpKind.SatSub | LaneOpKind.PopCount
+        | LaneOpKind.Alignr | LaneOpKind.Fma | LaneOpKind.Sqrt | LaneOpKind.Abs | LaneOpKind.ZipLo | LaneOpKind.ZipHi | LaneOpKind.SatAdd | LaneOpKind.SatSub | LaneOpKind.PopCount
         | LaneOpKind.UDot | LaneOpKind.SDot | LaneOpKind.Madd | LaneOpKind.WidenU8 | LaneOpKind.WidenI8 | LaneOpKind.UsDot | LaneOpKind.Compress | LaneOpKind.FromBitmask | LaneOpKind.Bitcast => true
         _ => false
     }

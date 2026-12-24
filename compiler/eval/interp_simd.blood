@@ -453,6 +453,23 @@ priv fn eval_lane_op(m: compiler.BirModule, dst: Option<u32>, ty: u32, kind: com
             }
             eval_put(mut f, di, move heap_own(mut h, move Cell.Record { fields: out }, mut clk, f)?)
         }
+        compiler.LaneOpKind.ZipLo | compiler.LaneOpKind.ZipHi => {
+            let Option.Some(d) = dst else { fail Gap { what: "lane zip missing dst" } }
+            let di = eval_at(f, d)?
+            let LaneShape.Scalar { scalar: _, width } = lane_shape(m, ty)? else { fail Gap { what: "lane zip expects a number vector" } }
+            let ar = lane_arg(args, 0, "lane zip")?; let br = lane_arg(args, 1, "lane zip")?
+            let av = eval_reg(f, ar)?; let bv = eval_reg(f, br)?
+            lane_reserve_check(clk, f, width)?
+            let af = lane_fields(av, width, h)?
+            let bf = lane_fields(bv, width, h)?
+            let from = if kind is compiler.LaneOpKind.ZipHi { width / 2 } else { 0 }
+            let out: Vec<Val> = Vec.with_capacity(width)
+            for i in 0..width / 2 {
+                out.push(Val.Bits { bits: eval_bits(af[from + i])? })
+                out.push(Val.Bits { bits: eval_bits(bf[from + i])? })
+            }
+            eval_put(mut f, di, move heap_own(mut h, move Cell.Record { fields: out }, mut clk, f)?)
+        }
         compiler.LaneOpKind.SatAdd | compiler.LaneOpKind.SatSub => {
             let Option.Some(d) = dst else { fail Gap { what: "lane sat missing dst" } }
             let di = eval_at(f, d)?

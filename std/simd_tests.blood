@@ -2823,3 +2823,10 @@ test "u32x16 and u64x8 AVX-512 v4 kernels match baseline" {
         }
     }
 }
+
+test "f32x4 interleave_lo and interleave_hi keep every bit and flip a 4 by 4 block" {
+    let a = std.simd.f32x4.from_array([1.0, -0.0, NQNAN32_B, 4.0])
+    let b = std.simd.f32x4.from_array([5.0, 6.0, NINF32, 8.0])
+    assert_f32_bits(std.simd.f32x4.interleave_lo(a, b).to_array(), [1.0, 5.0, -0.0, 6.0])
+    assert_f32_bits(std.simd.f32x4.interleave_hi(a, b).to_array(), [NQNAN32_B, NINF32, 4.0, 8.0])
+}

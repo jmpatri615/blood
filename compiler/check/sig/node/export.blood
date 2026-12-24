@@ -246,6 +246,10 @@ pub fn sn_intrinsic_types(intrinsic: Option<str>, params: Vec<blood.SigParam>, r
             let ok = elem is Option.Some(et) && sn_is_u8(types, et) && lanes is Option.Some(w) && sig_simd_width_ok(w)
             if !ok { fail sn_intrinsic_refusal(body, "@intrinsic(\"simd_alignr\") requires `simd<u8, N>` with 1 <= N <= 64") }
         }
+        if id is blood.intrinsics.IntrinsicId.SimdZipLo || id is blood.intrinsics.IntrinsicId.SimdZipHi {
+            let ok = elem is Option.Some(et) && !(types.nodes[blood.Ordinal.index(et)] is blood.TyNode.Bool) && lanes is Option.Some(w) && w >= 2 && w % 2 == 0
+            if !ok { fail sn_intrinsic_refusal(body, "@intrinsic(\"${op}\") requires a number vector with an even lane count") }
+        }
         if id is blood.intrinsics.IntrinsicId.SimdFma || id is blood.intrinsics.IntrinsicId.SimdSqrt || id is blood.intrinsics.IntrinsicId.SimdAbs {
             let ok = elem is Option.Some(et) && types.nodes[blood.Ordinal.index(et)] is blood.TyNode.Float
             if !ok { fail sn_intrinsic_refusal(body, "@intrinsic(\"${op}\") requires a float vector `simd<f16|f32|f64, N>`") }

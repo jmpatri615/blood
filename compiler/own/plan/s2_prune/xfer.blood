@@ -444,7 +444,7 @@ priv fn intrinsic_xfer(id: blood.intrinsics.IntrinsicId) -> IntrinsicXfer {
         | .BufferCopies | .Steps | .TestCheck | .VolatileZeroBytes | .VolatileZeroSlice => IntrinsicXfer.Clear
         // SIMD lane, memory, and arithmetic ops produce raw vectors or scalars (unlike SimdFromArray/SimdToArray copies).
         .SimdLane | .SimdSplat | .SimdLoad | .SimdLoadSlice | .SimdStore | .SimdStoreSlice | .SimdMovemask | .SimdSelect | .SimdSwizzle | .SimdAlignr
-        | .SimdFma | .SimdSqrt | .SimdAbs | .SimdSatAdd | .SimdSatSub | .SimdReduceAdd | .SimdPopcount | .SimdUdot | .SimdSdot | .SimdMadd | .SimdWidenU8 | .SimdWidenI8
+        | .SimdFma | .SimdSqrt | .SimdAbs | .SimdZipLo | .SimdZipHi | .SimdSatAdd | .SimdSatSub | .SimdReduceAdd | .SimdPopcount | .SimdUdot | .SimdSdot | .SimdMadd | .SimdWidenU8 | .SimdWidenI8
         | .SimdUsdot | .SimdCompress | .SimdFromBitmask | .SimdBitcast => IntrinsicXfer.Clear
         // Atomics and park/wake return raw addresses, scalars, or unit; none propagate tracked loans.
         .AtomicAddr | .AtomicFence | .AtomicCompareExchange | .AtomicCompareExchangeAt | .AtomicFetchAdd | .AtomicFetchAddAt | .AtomicFetchAnd

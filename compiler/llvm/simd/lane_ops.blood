@@ -327,6 +327,26 @@ priv fn emit_lane_abs(mut out: str, mut fe: FnEmitter, ctx: LaneOpCtx, dst: Opti
     bind_lane_vec(mut out, fe, d, ctx.vt, res, ctx.al)
 }
 
+/// The halves of two vectors interleaved lane by lane: `a0 b0 a1 b1` (low) or `a2 b2 a3 b3` (high).
+priv fn emit_lane_zip(mut out: str, mut fe: FnEmitter, ctx: LaneOpCtx, kind: LaneOpKind, dst: Option<u32>, args: Vec<u32>) fails { BodyGap } {
+    let Option.Some(d) = dst else { fail BodyGap { reason: "lane zip missing dst" } }
+    let n = fresh_tmp(mut fe)
+    let av = load_lane_value(mut out, mut fe, ctx.c.f, args[0], ctx.vt, ctx.al)
+    let bv = load_lane_value(mut out, mut fe, ctx.c.f, args[1], ctx.vt, ctx.al)
+    let half = ctx.w / 2
+    let from = if kind is LaneOpKind.ZipHi { half } else { 0 }
+    let mask: str = "<"
+    for i in 0..half {
+        if i > 0 { mask.push(", ") }
+        mask.push("i32 "); mask.push_u64(from + i)
+        mask.push(", i32 "); mask.push_u64(ctx.w + from + i)
+    }
+    mask.push(">")
+    emit_ir4(mut out, fe, "  %lzip_~n = shufflevector ~0 ~1, ~0 ~2, <~3 x i32> ", n, ctx.vt, av, bv, "${ctx.w}")
+    emit_ir1(mut out, fe, "~0\n", n, mask)
+    bind_lane_vec(mut out, fe, d, ctx.vt, "%lzip_$n", ctx.al)
+}
+
 priv fn emit_lane_sat(mut out: str, mut fe: FnEmitter, ctx: LaneOpCtx, kind: LaneOpKind, dst: Option<u32>, args: Vec<u32>) fails { BodyGap } {
     let Option.Some(d) = dst else { fail BodyGap { reason: "lane sat missing dst" } }
     let n = fresh_tmp(mut fe)
@@ -915,6 +935,7 @@ pub fn emit_lane_op(mut out: str, mut fe: FnEmitter, c: FnCtx, m: BirModule, mut
         LaneOpKind.Fma => emit_lane_fma(mut out, mut fe, ctx, dst, args)?
         LaneOpKind.Sqrt => emit_lane_sqrt(mut out, mut fe, ctx, dst, args)?
         LaneOpKind.Abs => emit_lane_abs(mut out, mut fe, ctx, dst, args)?
+        LaneOpKind.ZipLo | LaneOpKind.ZipHi => emit_lane_zip(mut out, mut fe, ctx, kind, dst, args)?
         LaneOpKind.SatAdd | LaneOpKind.SatSub => emit_lane_sat(mut out, mut fe, ctx, kind, dst, args)?
         LaneOpKind.ReduceAdd => emit_lane_reduce_add(mut out, mut fe, ctx, dst, args)?
         LaneOpKind.PopCount => emit_lane_popcount(mut out, mut fe, ctx, dst, args)?

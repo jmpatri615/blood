@@ -66,6 +66,7 @@ priv fn intr_family(row: blood.intrinsics.IntrinsicId) -> IntrFamily {
         | blood.intrinsics.IntrinsicId.SimdSelect | blood.intrinsics.IntrinsicId.SimdSwizzle
         | blood.intrinsics.IntrinsicId.SimdAlignr | blood.intrinsics.IntrinsicId.SimdFma
         | blood.intrinsics.IntrinsicId.SimdSqrt | blood.intrinsics.IntrinsicId.SimdAbs
+        | blood.intrinsics.IntrinsicId.SimdZipLo | blood.intrinsics.IntrinsicId.SimdZipHi
         | blood.intrinsics.IntrinsicId.SimdSatAdd | blood.intrinsics.IntrinsicId.SimdSatSub
         | blood.intrinsics.IntrinsicId.SimdReduceAdd | blood.intrinsics.IntrinsicId.SimdPopcount
         | blood.intrinsics.IntrinsicId.SimdStoreSlice | blood.intrinsics.IntrinsicId.SimdUdot
@@ -621,6 +622,12 @@ priv fn write_simd_intrinsic(env: WriteEnv, g: Cfg, dst: u32, row: blood.intrins
         }
         blood.intrinsics.IntrinsicId.SimdFma => {
             compiler.BirOp.LaneOp { dst: Option.Some(dst), ty: dt, kind: compiler.LaneOpKind.Fma, args: [write_arg(args[0])?, write_arg(args[1])?, write_arg(args[2])?], place: Option.None, bounds: compiler.Bounds.Proved }
+        }
+        blood.intrinsics.IntrinsicId.SimdZipLo => {
+            compiler.BirOp.LaneOp { dst: Option.Some(dst), ty: dt, kind: compiler.LaneOpKind.ZipLo, args: [write_arg(args[0])?, write_arg(args[1])?], place: Option.None, bounds: compiler.Bounds.Proved }
+        }
+        blood.intrinsics.IntrinsicId.SimdZipHi => {
+            compiler.BirOp.LaneOp { dst: Option.Some(dst), ty: dt, kind: compiler.LaneOpKind.ZipHi, args: [write_arg(args[0])?, write_arg(args[1])?], place: Option.None, bounds: compiler.Bounds.Proved }
         }
         blood.intrinsics.IntrinsicId.SimdSqrt => {
             compiler.BirOp.LaneOp { dst: Option.Some(dst), ty: dt, kind: compiler.LaneOpKind.Sqrt, args: [write_arg(args[0])?], place: Option.None, bounds: compiler.Bounds.Proved }
