@@ -5202,3 +5202,20 @@ test "LaneOpKind.Bitcast emits aligned IR, skips redundant same-type casts, stay
         }
     }
 }
+
+test "lane binary and unary ops read a register the block just produced instead of reloading its cell" {
+    let m = empty_module()
+    m.types = [ty_scalar(BirScalar.I32), BirTypeNode.Simd { lane: BirScalar.I32, width: 4 }]
+    m.refs = [tcallee(0x51AD)]
+    let f = ir_probe_fn(0, [], [], 1, [0, 1, 1, 1], [
+        ir_probe_const(0, BirLiteral.Scalar { scalar: BirScalar.I32, bits: 3 }),
+        ir_probe_inst(BirOp.LaneSplat { dst: 1, ty: 1, src: 0 }),
+        ir_probe_inst(BirOp.LaneOp { dst: Option.Some(2), ty: 1, kind: LaneOpKind.SatAdd, args: [1, 1], place: Option.None, bounds: Bounds.Proved }),
+        ir_probe_inst(BirOp.LaneBinary { dst: 3, ty: 1, op: BirBinOp.BitXor, lhs: 2, rhs: 2 }),
+    ], 3)
+    m.functions.push(BirFunctionEntry { def: 0, function: f })
+    let w = BirWire { target: "x86_64-unknown-linux-gnu", entry_abi: EntryAbi.Program, arena_capacity_bytes: 65536, unchecked_bounds: false, module: m, library: Option<AbiPlan>.None }
+    let ir = emit_fn_unit(fixture_unit_input(w, 0, StepCount.Off, false)?)?
+    assert ir.contains("xor <4 x i32>")
+    assert !ir.contains("load <4 x i32>, ptr %areg_2")
+}

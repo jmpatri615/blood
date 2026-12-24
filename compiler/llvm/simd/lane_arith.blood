@@ -163,12 +163,12 @@ priv fn emit_span_check(mut out: str, mut fe: FnEmitter, at: str, need: u64, len
 }
 
 /// Emits `BirOp.Unary` on a `simd<T, N>` or `simd<bool, N>` (`[N x i8]`) operand.
-pub fn emit_lane_unary(mut out: str, mut fe: FnEmitter, parts: LaneEmit, op: BirUnaryOp, dst: u32, src: u32) fails { BodyGap } {
+pub fn emit_lane_unary(mut out: str, mut fe: FnEmitter, f: BirFunction, parts: LaneEmit, op: BirUnaryOp, dst: u32, src: u32) fails { BodyGap } {
     let t = parts.lane_text
     let w = parts.width.to_u64()
     let vt = lane_ty_text("<", ">", t, parts.width)
     let al = if parts.align > 0 { parts.align } else { 1 }
-    let sv = load_lane_vec(mut out, mut fe, src, vt, al)
+    let sv = load_lane_value(mut out, mut fe, f, src, vt, al)
     let n = fresh_tmp(mut fe)
     match op {
         BirUnaryOp.BoolNot => {
@@ -276,14 +276,14 @@ priv fn emit_lane_checked_arith_arm64(
 }
 
 /// Emits full vector binary operations (arithmetic, bitwise, shifts, comparisons) with direct `<N x T>` loads/stores.
-pub fn emit_lane_binary_full(mut out: str, mut fe: FnEmitter, parts: LaneEmit, op: BirBinOp, dst: u32, l: u32, r: u32) fails { BodyGap } {
+pub fn emit_lane_binary_full(mut out: str, mut fe: FnEmitter, f: BirFunction, parts: LaneEmit, op: BirBinOp, dst: u32, l: u32, r: u32) fails { BodyGap } {
     let t = parts.lane_text
     let w = parts.width.to_u64()
     let vt = lane_ty_text("<", ">", t, parts.width)
     let bt = lane_ty_text("<", ">", "i1", parts.width)
     let al = if parts.align > 0 { parts.align } else { 1 }
-    let lv = load_lane_vec(mut out, mut fe, l, vt, al)
-    let rv = load_lane_vec(mut out, mut fe, r, vt, al)
+    let lv = load_lane_value(mut out, mut fe, f, l, vt, al)
+    let rv = load_lane_value(mut out, mut fe, f, r, vt, al)
     let n = fresh_tmp(mut fe)
     if parts.bool_lane {
         let inst: str = match op {

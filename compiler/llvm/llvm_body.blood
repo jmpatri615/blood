@@ -168,7 +168,7 @@ pub fn push_scalar_op(mut e: Emit, mut fe: FnEmitter, c: FnCtx, m: BirModule, op
     match op {
         BirOp.Const { dst, value } => if value is BirLiteral.Scalar { scalar, .. } && is_float(scalar) { emit_float_literal(mut e.out, fe, fe.frame.regs[dst.to_u64()], value) }
         BirOp.Unary { dst, ty, op: inst, src } => if lane_emit_parts(m, ty) is Option.Some(parts) {
-            emit_lane_unary(mut e.out, mut fe, parts, inst, dst, src)?
+            emit_lane_unary(mut e.out, mut fe, c.f, parts, inst, dst, src)?
         } else {
             let lty: str = match m.types[ty.to_u64()] { BirTypeNode.Bool => "i1", BirTypeNode.Scalar { scalar } => llvm_scalar(scalar), _ => llvm_ty(m, mut e.memo, ty) }
             emit_unary(mut e.out, mut fe, inst, body_scalar(m, ty), lty, fe.frame.regs[dst.to_u64()], fe.frame.regs[src.to_u64()])
@@ -409,7 +409,7 @@ pub fn push_call_op(mut e: Emit, mut fe: FnEmitter, c: FnCtx, m: BirModule, op: 
         }
         BirOp.LaneBinary { dst, ty, op: inst, lhs, rhs } => match lane_emit_parts(m, ty) {
             Option.None => fail BodyGap { reason: "lane_binary: the operand type is not a lane vector" }
-            Option.Some(parts) => emit_lane_binary_full(mut e.out, mut fe, parts, inst, dst, lhs, rhs)?
+            Option.Some(parts) => emit_lane_binary_full(mut e.out, mut fe, c.f, parts, inst, dst, lhs, rhs)?
         }
         BirOp.LaneGet { dst, ty, src, index, bounds } => match lane_emit_parts(m, ty) {
             Option.None => fail BodyGap { reason: "lane_get: the operand type is not a lane vector" }

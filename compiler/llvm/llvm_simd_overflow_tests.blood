@@ -121,7 +121,8 @@ priv fn checked_lane_merged_guard_ir(
     fe.target = target
     fe.strip_blame = true
     let body = ""
-    emit_lane_binary_full(mut body, mut fe, parts, .IntAddChecked, 2, 0, 1)?
+    let f = ir_probe_fn(0, [], [], 1, [1, 1, 1], [], 2)
+    emit_lane_binary_full(mut body, mut fe, f, parts, .IntAddChecked, 2, 0, 1)?
     let needle = "  br i1 %lnb_any_2, label %lnb_trap_2, label %lnb_ok_2"
     assert body.contains(needle)
     let merged = "  %extra_bad = icmp ne i16 %x, 0\n"
