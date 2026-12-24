@@ -2749,3 +2749,33 @@ test "Aarch64Linux fastcc splits multi-word integer args across x7 and stack whi
     assert s_ex.args[7].lanes.len() == 2 && s_ex.args[7].lanes[0] is .Stack(0) && s_ex.args[7].lanes[1] is .Stack(8)
     assert s_ex.args[8].lanes.len() == 1 && s_ex.args[8].lanes[0] is .Stack(16)
 }
+
+/// `fn(a, b) -> simd<s, w>` over one lane operation that reads the first `argc` of its parameters.
+priv fn arm_lane_image(s: BirScalar, w: u32, kind: LaneOpKind, argc: u64) -> ObjImage fails { NativeGap } {
+    let m = empty_module()
+    m.types = [BirTypeNode.Simd { lane: s, width: w }]
+    let b0 = jb(0, [
+        ji(BirOp.LoadPlace { dst: 0, place: jp(0) }),
+        ji(BirOp.LoadPlace { dst: 1, place: jp(1) }),
+        ji(BirOp.LaneOp { dst: .Some(2), ty: 0, kind, args: if argc == 1 { [0] } else { [0, 1] }, place: .None, bounds: .Proved }),
+    ], jret(2))
+    let f = jfn(0, "lane", [jparam("a", 0, 0, .Read), jparam("b", 1, 0, .Read)], 0, [jslot(0, "a", 0), jslot(1, "b", 0)], [0, 0, 0], [b0])
+    f.function.export_name = .None
+    m.functions.push(f)
+    lower_module_arm64(m, Arm64Target.Aapcs64, [])?
+}
+
+test "arm64 lowers lane sqrt, abs, and both interleaves for every lane type without a call" {
+    let fl: [BirScalar; 3] = [.F16, .F32, .F64]
+    for s in fl {
+        for w in [2u32, 4u32, 8u32] {
+            assert arm_lane_image(s, w, .Sqrt, 1)?.relocs.len() == 0
+            assert arm_lane_image(s, w, .Abs, 1)?.relocs.len() == 0
+        }
+    }
+    let any: [BirScalar; 5] = [.U8, .I16, .F32, .U64, .F64]
+    for s in any {
+        assert arm_lane_image(s, 4, .ZipLo, 2)?.relocs.len() == 0
+        assert arm_lane_image(s, 8, .ZipHi, 2)?.relocs.len() == 0
+    }
+}

@@ -518,8 +518,17 @@ fn NativeCode.lane_op(mut c: NativeCode, b: NativeBody, dst: Option<u32>, ty: u3
             c.write(.A5, b.reg(d), .Acc, 2)
             c.lane_next(v, top)
         }
-        .Sqrt | .Abs | .ZipLo | .ZipHi => fail NativeGap.Inst(.LaneOp)
-        .Select | .Swizzle | .SatAdd | .SatSub | .PopCount | .Fma => {
+        .ZipLo | .ZipHi => {
+            let half = v.w / 2
+            let from = if kind is .ZipHi { half } else { 0 }
+            for i in 0u64..half {
+                for side in 0u64..2 {
+                    c.read(.Acc, .Fp, b.reg(args[side]) + ((from + i) * v.n).to_i32(), v.n)
+                    c.write(.Fp, b.reg(d) + ((2 * i + side) * v.n).to_i32(), .Acc, v.n)
+                }
+            }
+        }
+        .Select | .Swizzle | .SatAdd | .SatSub | .PopCount | .Fma | .Sqrt | .Abs => {
             let top = c.lane_start(v, 0)
             match kind {
                 .Select => {
@@ -549,6 +558,13 @@ fn NativeCode.lane_op(mut c: NativeCode, b: NativeBody, dst: Option<u32>, ty: u3
                     c.read(.A3, .A5, b.reg(args[1]), v.n)
                     c.lane_sat(v.s, kind is .SatAdd)
                 }
+                .Sqrt => {
+                    c.read(.Acc, .A5, b.reg(a), v.n)
+                    c.fp_bits(v.s, 0)
+                    c.fp_sqrt(v.s)
+                    c.fp_out(v.s)
+                }
+                .Abs => { c.read(.Acc, .A5, b.reg(a), v.n); c.fp_abs(v.s) }
                 .PopCount => { c.read(.Acc, .A5, b.reg(a), v.n); c.count_bits(bit_width(v.s), .PopCount) }
                 .Fma => {
                     for i in 0u64..3 {

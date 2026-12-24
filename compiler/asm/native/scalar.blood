@@ -528,18 +528,29 @@ fn NativeCode.carry_arith(mut c: NativeCode, b: NativeBody, dst: u32, s: BirScal
     c.write(.Fp, b.reg(dst), .Acc, n)
 }
 
+/// Clears the sign bit of the float bits in `Acc`.
+fn NativeCode.fp_abs(mut c: NativeCode, s: BirScalar) {
+    c.imm(.Tmp, (1u64 << (bit_width(s) - 1).to_u32()) - 1)
+    c.and_bits(.Acc, .Tmp)
+}
+/// Square root of the first float register in place. An `f16` is held there as an `f64`.
+fn NativeCode.fp_sqrt(mut c: NativeCode, s: BirScalar) {
+    let single = s is .F32
+    if c.x86() { begin_rr(mut c.x, if single { .Rep } else { .Repne }, false, true, 0x51, 0, 0) }
+    else if single { a64_fsqrt_s(mut c.a, .D0, .D0) }
+    else { a64_fsqrt(mut c.a, .D0, .D0) }
+}
 fn NativeCode.math(mut c: NativeCode, b: NativeBody, dst: u32, s: BirScalar, op: BirMathOp, src: u32) fails { NativeGap } {
     if !is_float(s) { fail NativeGap.Inst(.NonFloatMath) }
     if op is .Abs {
         c.get(b, .Acc, src)?
-        c.imm(.Tmp, (1u64 << (bit_width(s) - 1).to_u32()) - 1)
-        c.and_bits(.Acc, .Tmp)
+        c.fp_abs(s)
     } else {
         let single = s is .F32
         c.fp_in(b, src, s, false)?
         if c.x86() {
             match op {
-                .Sqrt => begin_rr(mut c.x, if single { .Rep } else { .Repne }, false, true, 0x51, 0, 0)
+                .Sqrt => c.fp_sqrt(s)
                 .Floor => c.call_c(b, if single { "floorf" } else { "floor" })
                 .Ceil => c.call_c(b, if single { "ceilf" } else { "ceil" })
                 .Trunc => c.call_c(b, if single { "truncf" } else { "trunc" })
@@ -547,7 +558,7 @@ fn NativeCode.math(mut c: NativeCode, b: NativeBody, dst: u32, s: BirScalar, op:
             }
         } else {
             match op {
-                .Sqrt => if single { a64_fsqrt_s(mut c.a, .D0, .D0) } else { a64_fsqrt(mut c.a, .D0, .D0) }
+                .Sqrt => c.fp_sqrt(s)
                 .Floor => if single { a64_frintm_s(mut c.a, .D0, .D0) } else { a64_frintm(mut c.a, .D0, .D0) }
                 .Ceil => if single { a64_frintp_s(mut c.a, .D0, .D0) } else { a64_frintp(mut c.a, .D0, .D0) }
                 .Trunc => if single { a64_frintz_s(mut c.a, .D0, .D0) } else { a64_frintz(mut c.a, .D0, .D0) }
