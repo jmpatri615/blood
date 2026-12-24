@@ -1596,3 +1596,25 @@ test "kernel property: memoized diff_bound_with matches fresh Bellman-Ford" {
     assert stats.grow_checks > 0u64
     assert stats.grow_new_range_checks > 0u64
 }
+
+test "CmpOp.Ne trichotomy tightens l <= r && l != r to l < r for non-constant affines" {
+    let ff = FlowFacts.new()
+    let sc = DiffScratch {}
+    let z = ff.spans.len().to_u32(); ff.spans.push(Option.Some(Span.Unsigned { bits: 64, lo: 0, hi: 224 }))
+    let nz = ff.spans.len().to_u32(); ff.spans.push(Option.Some(Span.Unsigned { bits: 64, lo: 2, hi: 224 }))
+    let az = Aff { root: z, offset: 0 }
+    let anz = Aff { root: nz, offset: 0 }
+    let anz_m1 = Aff { root: nz, offset: -1 }
+    // z < nz => z <= nz - 1
+    assert !FlowFacts.apply_guard_with(mut ff, CmpGuard { op: CmpOp.Lt, lhs: az, rhs: anz }, true, mut sc)
+    // z != nz - 1 => z < nz - 1 => z <= nz - 2 <= 222
+    assert !FlowFacts.apply_guard_with(mut ff, CmpGuard { op: CmpOp.Ne, lhs: az, rhs: anz_m1 }, true, mut sc)
+    assert ff.spans[z.to_u64()] is Option.Some(Span.Unsigned { hi, .. }) && hi == 222u64
+    // Contradiction when both l <= r and r <= l hold and l != r arrives.
+    let ff2 = FlowFacts.new()
+    let a = ff2.spans.len().to_u32(); ff2.spans.push(Option.Some(Span.Unsigned { bits: 64, lo: 0, hi: 100 }))
+    let b = ff2.spans.len().to_u32(); ff2.spans.push(Option.Some(Span.Unsigned { bits: 64, lo: 0, hi: 100 }))
+    let aa = Aff { root: a, offset: 0 }; let ab = Aff { root: b, offset: 0 }
+    assert !FlowFacts.apply_guard_with(mut ff2, CmpGuard { op: CmpOp.Eq, lhs: aa, rhs: ab }, true, mut sc)
+    assert FlowFacts.apply_guard_with(mut ff2, CmpGuard { op: CmpOp.Ne, lhs: aa, rhs: ab }, true, mut sc)
+}

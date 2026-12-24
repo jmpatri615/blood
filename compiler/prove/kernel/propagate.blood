@@ -149,7 +149,15 @@ pub fn FlowFacts.propagate_edges_with(mut f: FlowFacts, mut sc: DiffScratch) -> 
     bad
 }
 
-priv fn facts_apply_guard_direct(mut f: FlowFacts, cmp: CmpGuard, eff: CmpOp) -> bool {
+priv fn facts_same_int_span(a: Option<Span>, b: Option<Span>) -> bool {
+    match (a, b) {
+        (Option.Some(Span.Unsigned { bits: ba, .. }), Option.Some(Span.Unsigned { bits: bb, .. })) => ba == bb
+        (Option.Some(Span.Signed { bits: ba, .. }), Option.Some(Span.Signed { bits: bb, .. })) => ba == bb
+        _ => false
+    }
+}
+
+priv fn facts_apply_guard_direct(mut f: FlowFacts, cmp: CmpGuard, eff: CmpOp, mut sc: DiffScratch) -> bool {
     let l = cmp.lhs
     let r = cmp.rhs
     match eff {
@@ -165,7 +173,20 @@ priv fn facts_apply_guard_direct(mut f: FlowFacts, cmp: CmpGuard, eff: CmpOp) ->
             if l.root == r.root && l.scale == r.scale { l.offset == r.offset }
             else if l.scale == 1 && l.offset == 0 && FlowFacts.ne_const(mut f, l.root, r) { true }
             else if r.scale == 1 && r.offset == 0 && FlowFacts.ne_const(mut f, r.root, l) { true }
-            else { false }
+            else if l.scale == 1 && r.scale == 1 {
+                let ls = FlowFacts.aff_span(f, l)
+                let rs = FlowFacts.aff_span(f, r)
+                if !facts_same_int_span(ls, rs) { return false }
+                let skip_c = (l.offset == 0 && rs is Option.Some(rsp) && span_point(rsp) is Option.Some)
+                    || (r.offset == 0 && ls is Option.Some(lsp) && span_point(lsp) is Option.Some)
+                if skip_c { return false }
+                let le_lr = facts_proves_le_with(f, l, r, BoundKind.Inclusive, mut sc)
+                let le_rl = facts_proves_le_with(f, r, l, BoundKind.Inclusive, mut sc)
+                if le_lr && le_rl { true }
+                else if le_lr { facts_apply_le_aff(mut f, l, r, BoundKind.Strict) }
+                else if le_rl { facts_apply_le_aff(mut f, r, l, BoundKind.Strict) }
+                else { false }
+            } else { false }
         }
     }
 }
@@ -173,7 +194,7 @@ priv fn facts_apply_guard_direct(mut f: FlowFacts, cmp: CmpGuard, eff: CmpOp) ->
 /// Apply one comparison guard with truth `sense`; returns true on contradiction.
 pub fn FlowFacts.apply_guard_with(mut f: FlowFacts, cmp: CmpGuard, sense: bool, mut sc: DiffScratch) -> bool {
     let eff = if sense { cmp.op } else { cmp_flip(cmp.op) }
-    if facts_apply_guard_direct(mut f, cmp, eff) { true } else { FlowFacts.propagate_edges_with(mut f, mut sc) }
+    if facts_apply_guard_direct(mut f, cmp, eff, mut sc) { true } else { FlowFacts.propagate_edges_with(mut f, mut sc) }
 }
 
 /// Apply one arena-indexed `BoolNode` with truth `sense`; O(V) stamped visited array avoids DAG blowup.
@@ -218,7 +239,7 @@ pub fn facts_apply_bool_with(mut f: FlowFacts, arena: BoolArena, bid: u32, sense
                     if FlowFacts.propagate_edges_with(mut f, mut sc) { break true }
                     pending_prop = false
                 }
-                if facts_apply_guard_direct(mut f, cmp, eff) { break true }
+                if facts_apply_guard_direct(mut f, cmp, eff, mut sc) { break true }
                 pending_prop = true
             }
             BoolNode.SubRel { sr } => if s && facts_try_add_sub_rel(mut f, sr) { pending_prop = true }
